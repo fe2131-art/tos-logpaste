@@ -1,0 +1,167 @@
+version: "3.8"
+
+services:
+  __APP_ID__:
+    # LogPaste 0.3.5 by Michael
+    # Lynch (mtlynch) is a
+    # minimalist service for
+    # uploading and sharing text
+    # logs: paste text in the web
+    # UI, or PUT/POST it from the
+    # command line, and share the
+    # resulting short link. Packaged
+    # unmodified from the upstream
+    # author's Docker Hub image
+    # mtlynch/logpaste:0.3.5,
+    # version-pinned for amd64 and
+    # arm64 (verified from the
+    # Docker Hub API), not latest.
+    # One container with its own
+    # SQLite database; no external
+    # database or service is needed.
+    # Licence: MIT (upstream
+    # LICENSE bundled verbatim as
+    # upstream-LICENSE.txt);
+    # LogPaste is developed by
+    # Michael Lynch.
+    #
+    # WARNING - NO AUTHENTICATION:
+    # LogPaste has no accounts, no
+    # passwords and no access
+    # control at all. ANYONE who
+    # can reach this port can
+    # create pastes, and anyone
+    # holding a paste link (an
+    # 8-character random ID) can
+    # read that paste in plain
+    # text. Pastes never expire
+    # and there is no delete
+    # function in the web UI or
+    # API, so treat every paste as
+    # permanent and readable by
+    # anyone you give the link to.
+    # Never paste passwords,
+    # tokens or other secrets.
+    # Keep it on your trusted LAN
+    # only. Never publish it to
+    # the internet: no port
+    # forwarding, no public
+    # reverse proxy, no tunnel.
+    # The limits set below (1 MiB
+    # per paste, a small per-IP
+    # rate limit) bound abuse on a
+    # LAN; they do not make a
+    # public instance safe. The
+    # same warning is shown in the
+    # footer of the home page.
+    image: mtlynch/logpaste:0.3.5
+    container_name: __APP_ID__
+    restart: unless-stopped
+    # One mount inside the single
+    # app data folder: data is
+    # /app/data, holding the
+    # SQLite database store.db
+    # (plus its WAL files) with
+    # every paste in plain text.
+    # Nothing is stored anywhere
+    # else. Because pastes never
+    # expire and cannot be deleted
+    # from the UI, the only way to
+    # remove pastes is for the NAS
+    # administrator to stop the
+    # app and delete the database
+    # (or the whole app data
+    # folder), which removes every
+    # paste at once. Keep the app
+    # data folder and any backup of
+    # it private: anyone who can
+    # read store.db can read every
+    # paste ever made.
+    volumes:
+      - /Volume1/DockerAppData/__APP_ID__/data:/app/data
+    # Web interface:
+    # http://<NAS>:18682/ (port
+    # 3001 inside the container).
+    # This package serves plain
+    # HTTP on your LAN, so paste
+    # contents travel unencrypted
+    # between browser and NAS;
+    # only use it on a LAN you
+    # trust. No other port is
+    # published.
+    ports:
+      - "18682:3001"
+    # Environment: only the listen
+    # port. The optional Litestream
+    # S3 replication (DB_REPLICA_URL
+    # and LITESTREAM_* variables)
+    # is deliberately not
+    # configured, so no data is
+    # sent to any cloud storage,
+    # and LP_BEHIND_PROXY is not
+    # set, so forwarded-for headers
+    # are not trusted. There is no
+    # telemetry, update check or
+    # other external call, and no
+    # secret is set here: with no
+    # authentication there is no
+    # credential to protect.
+    environment:
+      - PORT=3001
+    # Command flags (upstream
+    # entrypoint passes them to the
+    # logpaste binary; verified
+    # live): -maxsize 1 caps each
+    # paste at 1 MiB (upstream
+    # default 2 MiB), and
+    # -perminutelimit 5 turns on
+    # the per-IP rate limiter that
+    # upstream leaves off by
+    # default (a burst of 5 pastes,
+    # then about one per minute).
+    # -footer puts the
+    # no-authentication / LAN-only
+    # warning on the home page
+    # itself, where anyone opening
+    # the app will see it.
+    command:
+      - "-maxsize"
+      - "1"
+      - "-perminutelimit"
+      - "5"
+      - "-footer"
+      - "<h2>LAN only - no authentication</h2><p>Anyone who can reach this page can create pastes, and anyone with a paste link can read it. Pastes do not expire and cannot be deleted from the web UI. Do not paste secrets. Never publish this service to the internet.</p>"
+    # The upstream image declares
+    # no USER and its entrypoint
+    # does not drop privileges, so
+    # without this line the server
+    # would run as root. The
+    # binary and web views are
+    # world-readable and the only
+    # writes are to /app/data, so
+    # the container runs as the
+    # non-root user 1000:1000. No
+    # privileged mode, no extra
+    # capability, no device and no
+    # docker socket is used.
+    user: "1000:1000"
+    # Healthcheck probes the home
+    # page with the BusyBox wget
+    # already in the Alpine image
+    # (no curl in the image). The
+    # -Y off flag disables proxy
+    # use so the probe always goes
+    # directly to 127.0.0.1;
+    # verified live to succeed
+    # against the running server.
+    healthcheck:
+      test: ["CMD", "wget", "-Y", "off", "-q", "-O", "/dev/null", "http://127.0.0.1:3001/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+
+x-app-meta:
+  web:
+    port: 18682
+    protocol: http
